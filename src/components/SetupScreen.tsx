@@ -1,5 +1,7 @@
 import { APP_VERSION } from '../version';
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { MaxyAuthModal, MaxyAvatar } from "./MaxyAuthModal";
+import { MaxyAuthUser, getStoredUser, MAXY_AUTH_CHANGED_EVENT } from "../lib/maxyGoogleAuth";
 import {
   Upload,
   Sparkles,
@@ -16,7 +18,8 @@ import {
   CheckCircle,
   X,
   Info,
-  ShieldCheck
+  ShieldCheck,
+  LogIn
 } from "lucide-react";
 import { AvatarConfig, GameMode } from "../types";
 import { parseDocumentFile } from "../utils/documentParser";
@@ -55,6 +58,19 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   const [sourceText, setSourceText] = useState("");
   const [isExtracting, setIsExtracting] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [maxyUser, setMaxyUser] = useState<MaxyAuthUser | null>(() => getStoredUser());
+
+  // Keep header in sync if the session changes elsewhere (other tab / logout).
+  useEffect(() => {
+    const sync = () => setMaxyUser(getStoredUser());
+    window.addEventListener(MAXY_AUTH_CHANGED_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(MAXY_AUTH_CHANGED_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -100,17 +116,48 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           <button onClick={() => { if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(r => r?.update()); window.dispatchEvent(new CustomEvent('pwa-check-version')); }} className="text-[10px] font-mono font-bold text-purple-400 bg-purple-950/70 hover:bg-purple-900/80 border border-purple-500/30 rounded px-1.5 py-0.5 transition-colors cursor-pointer" title={`AI Quiz Multiverse v${APP_VERSION} - Klik untuk cek update`}>v{APP_VERSION}</button>
         </div>
 
-        <button
-          onClick={() => setShowSettingsModal(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
-        >
-          <Settings className="w-3.5 h-3.5 text-blue-400" />
-          <span>Pengaturan & PWA</span>
-          {deferredInstallPrompt && (
-            <span className="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
+        <div className="flex items-center gap-1.5">
+          {maxyUser ? (
+            <button
+              onClick={() => setShowAuthModal(true)}
+              className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white text-xs font-bold transition-all shadow-sm cursor-pointer max-w-[9rem]"
+              title={`${maxyUser.name} (${maxyUser.email})`}
+            >
+              <MaxyAvatar user={maxyUser} />
+              <span className="truncate">{(maxyUser.name || maxyUser.email).split(" ")[0]}</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => setShowAuthModal(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+              title="Masuk dengan akun Maxy Academy (opsional)"
+            >
+              <LogIn className="w-3.5 h-3.5 text-blue-400" />
+              <span>Masuk</span>
+            </button>
           )}
-        </button>
+
+          <button
+            onClick={() => setShowSettingsModal(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+            title="Pengaturan & PWA"
+          >
+            <Settings className="w-3.5 h-3.5 text-blue-400" />
+            <span className="hidden sm:inline">Pengaturan & PWA</span>
+            {deferredInstallPrompt && (
+              <span className="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
+            )}
+          </button>
+        </div>
       </div>
+
+      <MaxyAuthModal
+        isOpen={showAuthModal}
+        onClose={() => setShowAuthModal(false)}
+        user={maxyUser}
+        onAuthChange={setMaxyUser}
+        showToast={showToast}
+      />
 
       {/* Title Banner */}
       <div className="text-center my-2">
